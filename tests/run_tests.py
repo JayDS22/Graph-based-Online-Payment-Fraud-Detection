@@ -33,6 +33,18 @@ PACKAGES = ["numpy", "pandas", "scipy", "sklearn", "xgboost", "lightgbm", "mlxte
 CHECKS = {
     "test_split_is_by_time_and_gap_hides_labels":
         "Train, validation and test do not overlap in time; no label inside the gap is usable",
+    "test_later_stages_never_fit_on_the_rows_they_score":
+        "The test and submission stages fit only on earlier rows and hide labels inside the gap",
+    "test_bootstrap_intervals_cover_the_estimate_and_rank_models":
+        "Bootstrap intervals contain the point estimate; paired differences have the right sign",
+    "test_mcnemar_counts_discordant_decisions":
+        "McNemar's test counts the decisions on which two models disagree",
+    "test_feature_groups_and_error_segments":
+        "Features map to the right attribution group; segment error counts add up",
+    "test_rule_attributes_map_to_shap_ranks":
+        "Rule attributes are matched to the model features that carry them",
+    "test_dashboard_is_self_contained_and_labels_synthetic_runs":
+        "The dashboard loads nothing from the network and marks synthetic runs",
     "test_user_key_aggregates_match_brute_force":
         "Velocity and amount aggregates equal a loop over strictly earlier rows",
     "test_label_statistics_respect_the_delay":
@@ -68,7 +80,7 @@ def versions():
 
 def run_unit_tests():
     rows, leak = [], None
-    for module_name in ("test_no_future", "test_patterns", "test_label_permutation"):
+    for module_name in ("test_no_future", "test_patterns", "test_analysis", "test_label_permutation"):
         module = importlib.import_module(module_name)
         for name in sorted(n for n in vars(module) if n.startswith("test_")):
             buf, start = io.StringIO(), time.time()
@@ -88,21 +100,25 @@ def run_unit_tests():
     return rows, leak
 
 
-def smoke_run(data_dir, label, extra, has_torch):
+def smoke_run(data_dir, label, extra, has_torch, submission=False):
     out_dir = tempfile.mkdtemp(prefix="smoke_")
     cmd = [sys.executable, "-W", "ignore", os.path.join(ROOT, "run_all.py"), "--data-dir", data_dir,
            "--out-dir", out_dir, "--preset", "fast", "--trials", "1"] + extra
     if not has_torch:
         cmd.append("--skip-gnn")
     proc = subprocess.run(cmd, capture_output=True, text=True, cwd=ROOT)
+    if proc.returncode == 0 and submission:
+        proc = subprocess.run([sys.executable, "-W", "ignore", os.path.join(ROOT, "make_submission.py"),
+                               "--data-dir", data_dir, "--results", out_dir], capture_output=True, text=True, cwd=ROOT)
     row = {"run": label + ("" if has_torch else ", GraphSAGE skipped"), "status": "pass" if proc.returncode == 0 else "FAIL"}
     summary_path = os.path.join(out_dir, "summary.json")
     if proc.returncode == 0 and os.path.exists(summary_path):
         s = json.load(open(summary_path))
-        with open(os.path.join(out_dir, "model_results.csv")) as f:
-            evaluations = sum(1 for _ in f) - 1
+        stages = sorted({r["stage"] for r in s["results"]})
+        outputs = [name for name in ("dashboard.html", "report_tables.md", "submission.csv")
+                   if os.path.exists(os.path.join(out_dir, name))]
         row.update(rows=f"{s['eda']['rows_used']:,} of {s['eda']['transaction_rows']:,}",
-                   evaluations=evaluations, files=len(os.listdir(out_dir)),
+                   evaluations=f"{len(s['results'])} ({' + '.join(stages)})", outputs=", ".join(outputs),
                    minutes=s["runtime_minutes"], memory=s["peak_memory_gb"])
     else:
         row["error"] = (proc.stderr or proc.stdout).strip().splitlines()[-1:] or ["no output"]
@@ -134,15 +150,16 @@ def render(v, unit, leak, smoke):
             if key in real:
                 L.append(f"| {name} | {real[key]:.3f} | {shuffled[key]:.3f} |")
     L += ["", "### End-to-end smoke runs (synthetic data)", "",
-          "The whole pipeline is run through `run_all.py`. Only completion is recorded here; scores on "
-          "synthetic data are not results.", "",
-          "| Run | Rows used | Model evaluations | Output files | Minutes | Peak memory (GB) | Status |",
+          "The whole pipeline is run through `run_all.py`: validation, test, statistics, SHAP, gap "
+          "sensitivity and the dashboard. Only completion is recorded here; scores on synthetic data "
+          "are not results.", "",
+          "| Run | Rows used | Model evaluations | Key outputs written | Minutes | Peak memory (GB) | Status |",
           "| --- | --- | --- | --- | --- | --- | --- |"]
     for r in smoke:
         if "error" in r:
             L.append(f"| {r['run']} |  |  |  |  |  | FAIL: {r['error'][0]} |")
         else:
-            L.append(f"| {r['run']} | {r['rows']} | {r['evaluations']} | {r['files']} | {r['minutes']} | "
+            L.append(f"| {r['run']} | {r['rows']} | {r['evaluations']} | {r['outputs']} | {r['minutes']} | "
                      f"{r['memory']} | {r['status']} |")
     return "\n".join(L) + "\n"
 
@@ -156,13 +173,11 @@ def main():
 
     v = versions()
     unit, leak = run_unit_tests()
-    from make_synthetic import generate
+    from make_synthetic import generate_with_test, write
     with tempfile.TemporaryDirectory() as data_dir:
-        tx, idn = generate(args.rows, seed=0)
-        tx.to_csv(os.path.join(data_dir, "train_transaction.csv"), index=False)
-        idn.to_csv(os.path.join(data_dir, "train_identity.csv"), index=False)
+        write(data_dir, *generate_with_test(args.rows, seed=0))
         has_torch = v["torch"] != "not installed"
-        smoke = [smoke_run(data_dir, "Full pipeline", [], has_torch),
+        smoke = [smoke_run(data_dir, "Full pipeline, then Kaggle submission file", [], has_torch, submission=True),
                  smoke_run(data_dir, "Sample mode, 50% of cards", ["--sample-frac", "0.5"], has_torch)]
 
     header = ("# Test results\n\n"

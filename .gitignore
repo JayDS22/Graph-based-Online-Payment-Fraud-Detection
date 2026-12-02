@@ -1,6 +1,8 @@
 __pycache__/
 *.pyc
 results/
+results_*/
+synthetic_data/
 data/
 *.npz
 .ipynb_checkpoints/

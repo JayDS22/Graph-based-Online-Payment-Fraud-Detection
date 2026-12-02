@@ -158,9 +158,9 @@ def reduce_correlated(df, cols, fit, threshold, sample, seed):
 
 def build_features(df, split, cfg, log=print):
     """Return (feature table, column groups, user key codes, preprocessing notes)."""
-    y = df["isFraud"].to_numpy(np.int8)
+    y = np.maximum(df["isFraud"].to_numpy(np.int8), 0)     # unlabeled rows (-1) never fall inside a label limit
     t = df["TransactionDT"].to_numpy(np.int64)
-    fit, train = split.fit, split.part == 0
+    fit, train = split.fit, split.history
     prior = float(y[fit].mean())
     notes = {}
 

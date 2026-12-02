@@ -106,7 +106,8 @@ def cluster_fraud(feats, df, rows, cfg):
         from sklearn.cluster import HDBSCAN
     except ImportError:
         from hdbscan import HDBSCAN
-    labels = HDBSCAN(min_cluster_size=cfg.hdbscan_min_cluster_size, min_samples=10).fit_predict(z)
+    min_size = max(cfg.hdbscan_min_cluster_size, int(cfg.hdbscan_min_cluster_frac * len(z)))
+    labels = HDBSCAN(min_cluster_size=min_size, min_samples=10).fit_predict(z)
 
     sub = df.loc[rows]
     profile = []
@@ -128,6 +129,7 @@ def cluster_fraud(feats, df, rows, cfg):
         "clusters": n_clusters,
         "noise_cases": int((labels == -1).sum()),
         "noise_share": float((labels == -1).mean()),
+        "min_cluster_size": int(min_size),
         "features_used": cols,
     }
     return pd.DataFrame(profile), labels, summary

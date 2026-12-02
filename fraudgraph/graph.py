@@ -34,7 +34,7 @@ def build_entities(df, user_key, split, cfg):
         "email": codes_of(df["P_emaildomain"]) if "P_emaildomain" in df.columns
         else np.full(len(df), -1, dtype=np.int64),
     }
-    train = split.part == 0
+    train = split.history
     entities, removed = {}, {}
     for name, code in raw.items():
         seen = code[train & (code >= 0)]
@@ -145,6 +145,7 @@ def past_component_size(entities, types):
 def build_graph_features(entities, t, y, split, prior):
     """Graph features for every variant. Returns (table, {(protocol, devices): columns})."""
     feats = {}
+    y = np.maximum(np.asarray(y), 0)
     for name in ENTITY_TYPES:
         feats[f"g_{name}_degree"] = past_degree(entities[name], t)
         _, _, rate = delayed_label_stats(entities[name], t, y, split.label_limit, prior)

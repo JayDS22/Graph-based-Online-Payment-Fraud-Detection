@@ -20,8 +20,8 @@ sys.path.insert(0, os.path.join(ROOT, "tests"))
 
 from fraudgraph import data, features, graph, models  # noqa: E402
 from fraudgraph.config import Config  # noqa: E402
-from fraudgraph.split import VAL, temporal_split  # noqa: E402
-from make_synthetic import generate  # noqa: E402
+from fraudgraph.split import temporal_split  # noqa: E402
+from make_synthetic import generate, write  # noqa: E402
 
 
 def _scores(shuffle, n_rows=12_000):
@@ -30,13 +30,12 @@ def _scores(shuffle, n_rows=12_000):
     if shuffle:
         tx["isFraud"] = np.random.default_rng(0).permutation(tx["isFraud"].to_numpy())
     with tempfile.TemporaryDirectory() as tmp:
-        tx.to_csv(os.path.join(tmp, "train_transaction.csv"), index=False)
-        idn.to_csv(os.path.join(tmp, "train_identity.csv"), index=False)
+        write(tmp, tx, idn)
         df, _ = data.load_raw(tmp)
     y = df["isFraud"].to_numpy(np.int8)
     t = df["TransactionDT"].to_numpy(np.int64)
     split = temporal_split(t, cfg)
-    fit, val = split.fit, split.part == VAL
+    fit, val = split.fit, split.evaluate
     feats, groups, user_key, _ = features.build_features(df, split, cfg, log=lambda *_: None)
     entities, _ = graph.build_entities(df, user_key, split, cfg)
     gfeats, gcols = graph.build_graph_features(entities, t, y, split, float(y[fit].mean()))

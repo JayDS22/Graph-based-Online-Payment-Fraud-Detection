@@ -115,8 +115,13 @@ class BipartiteSAGE(nn.Module):
 
 
 def train_graphsage(x, y, t, entities, types, fit_rows, val_rows, label_limit, use_labels, cfg,
-                    log=print):
-    """Train with class-weighted loss; keep the epoch with the best validation PR AUC."""
+                    log=print, fixed_epochs=None):
+    """Train with class-weighted loss.
+
+    Validation stage (fixed_epochs=None): keep the epoch with the best PR AUC on `val_rows`.
+    Later stages: train for exactly `fixed_epochs` and score `val_rows` once at the end,
+    so the labels of the scored rows play no part in training or model selection.
+    """
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     torch.manual_seed(cfg.seed)
     rng = np.random.default_rng(cfg.seed)
@@ -146,7 +151,8 @@ def train_graphsage(x, y, t, entities, types, fit_rows, val_rows, label_limit, u
         return np.concatenate(out)
 
     best = {"score": -1.0}
-    for epoch in range(1, cfg.gnn_epochs + 1):
+    n_epochs = fixed_epochs or cfg.gnn_epochs
+    for epoch in range(1, n_epochs + 1):
         model.train()
         perm = rng.permutation(fit_rows)
         total = 0.0
@@ -159,6 +165,11 @@ def train_graphsage(x, y, t, entities, types, fit_rows, val_rows, label_limit, u
             loss.backward()
             opt.step()
             total += loss.item() * len(rows)
+        if fixed_epochs:
+            log(f"    epoch {epoch}: loss {total / len(perm):.4f}")
+            if epoch == n_epochs:
+                best = {"score": None, "pred": predict(val_rows), "epoch": epoch}
+            continue
         pred = predict(val_rows)
         score = float(average_precision_score(y[val_rows], pred))
         log(f"    epoch {epoch}: loss {total / len(perm):.4f}, validation PR AUC {score:.4f}")

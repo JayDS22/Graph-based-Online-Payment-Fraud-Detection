@@ -41,6 +41,22 @@ def test_split_is_by_time_and_gap_hides_labels():
     assert s.label_limit[s.part == TEST].max() <= s.val_end - cfg.gap_days * DAY
 
 
+def test_later_stages_never_fit_on_the_rows_they_score():
+    t, _, _, _ = _toy()
+    cfg = Config()
+    gap = cfg.gap_days * DAY
+    s = temporal_split(t, cfg, stage="test")
+    assert (s.part[s.evaluate] == TEST).all() and not (s.fit & s.evaluate).any()
+    assert t[s.fit].max() < s.val_end - gap and (s.part[s.fit] <= VAL).all()
+    assert s.label_limit.max() < s.val_end - gap
+    # Submission stage: unlabeled rows come later in time and are the only rows scored.
+    labeled = t < np.quantile(t, 0.8)
+    s = temporal_split(t, cfg, stage="submission", labeled=labeled)
+    assert (s.evaluate == ~labeled).all() and (s.part[~labeled] == 3).all()
+    assert not (s.fit & ~labeled).any()
+    assert s.label_limit.max() < t[~labeled].min() - gap
+
+
 def test_user_key_aggregates_match_brute_force():
     t, key, amt, _ = _toy()
     got = features.user_key_aggregates(key, t, amt)

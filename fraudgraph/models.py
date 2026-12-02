@@ -147,6 +147,34 @@ def tune_lgbm(x_fit, y_fit, x_val, y_val, cfg):
     return best["pred"], dict(study.best_params, rounds=best["rounds"])
 
 
+def final_lgbm(x_fit, y_fit, params, cfg, weight_classes=True):
+    """Refit with the tuned settings and the tuned number of rounds. No validation data involved."""
+    import lightgbm as lgb
+    p = dict(objective="binary", verbosity=-1, seed=cfg.seed, num_threads=THREADS, bagging_freq=1)
+    if weight_classes:
+        p["scale_pos_weight"] = _pos_weight(y_fit)
+    p.update({k: v for k, v in params.items() if k not in ("rounds", "reused")})
+    return lgb.train(p, lgb.Dataset(x_fit, label=y_fit), num_boost_round=int(params["rounds"]))
+
+
+def final_xgb(x_fit, y_fit, x_eval, params, cfg, gpu=False):
+    import xgboost as xgb
+    p = _xgb_params({k: v for k, v in params.items() if k != "rounds"}, y_fit, cfg, gpu)
+    booster = xgb.train(p, xgb.DMatrix(x_fit, label=y_fit), int(params["rounds"]), verbose_eval=False)
+    return booster.predict(xgb.DMatrix(x_eval))
+
+
+def final_logreg(x_fit, y_fit, x_eval, params):
+    model = LogisticRegression(C=params["C"], class_weight="balanced", max_iter=300)
+    return model.fit(x_fit, y_fit).predict_proba(x_eval)[:, 1]
+
+
+def final_iforest(x_history, x_eval, params, cfg):
+    model = IsolationForest(n_estimators=200, max_samples=params["max_samples"],
+                            max_features=params["max_features"], random_state=cfg.seed, n_jobs=THREADS)
+    return -model.fit(x_history).score_samples(x_eval)
+
+
 # ----------------------------------------------------------------------------- Isolation Forest
 def tune_iforest(x_train, x_val, y_val, cfg):
     """Unsupervised: fitted on all training-period rows, labels used only to pick settings."""

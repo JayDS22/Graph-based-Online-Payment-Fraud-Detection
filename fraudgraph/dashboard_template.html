@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__TITLE__</title>
+<style>
+/* Layout idea: one reading column of cards; each card answers one question, summary first, tables last. */
+:root {
+  color-scheme: light;
+  --page: #f6f7f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666;
+  --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11,11,11,0.10); --wash: rgba(37,125,224,0.07);
+  --series-1: #257de0; --series-2: #f47230; --series-3: #00b894; --series-4: #f2a600;
+  --on-1: #ffffff; --on-2: #ffffff; --on-3: #ffffff; --on-4: #0b0b0b;
+  --standard: #1b64be; --controlled: #84b9f3;
+  --toward: #ec4647; --away: #257de0;
+  --warn-bg: #fff4d6; --warn-ink: #5c4300; --warn-mark: #fbb315; --good: #006c10; --critical: #dc3c3d;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
+    --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10); --wash: rgba(51,140,237,0.12);
+    --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05;
+    --on-1: #ffffff; --on-2: #ffffff; --on-3: #ffffff; --on-4: #ffffff;
+    --standard: #338ced; --controlled: #b6d5f8;
+    --toward: #eb6263; --away: #338ced;
+    --warn-bg: #3a2e08; --warn-ink: #ffe29a; --warn-mark: #fbb315; --good: #53c556; --critical: #eb6263;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
+  --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10); --wash: rgba(51,140,237,0.12);
+  --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05;
+  --on-1: #ffffff; --on-2: #ffffff; --on-3: #ffffff; --on-4: #ffffff;
+  --standard: #338ced; --controlled: #b6d5f8;
+  --toward: #eb6263; --away: #338ced;
+  --warn-bg: #3a2e08; --warn-ink: #ffe29a; --warn-mark: #fbb315; --good: #53c556; --critical: #eb6263;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--page); color: var(--ink); font: 15px/1.5 var(--sans); }
+main { max-width: 1040px; margin: 0 auto; padding: 24px 16px 64px; display: flex; flex-direction: column; gap: 16px; }
+h1 { font-size: 26px; line-height: 1.2; margin: 0; text-wrap: balance; }
+h2 { font-size: 18px; line-height: 1.3; margin: 0; text-wrap: balance; }
+h3 { font-size: 14px; margin: 0; color: var(--ink-2); font-weight: 600; }
+p { margin: 0; max-width: 68ch; }
+.muted { color: var(--ink-2); }
+.small { font-size: 13px; }
+header { display: flex; flex-direction: column; gap: 10px; }
+.notice { display: flex; gap: 10px; align-items: flex-start; background: var(--warn-bg); color: var(--warn-ink);
+  border-left: 4px solid var(--warn-mark); border-radius: 6px; padding: 10px 12px; font-weight: 600; }
+.notice svg { flex: none; margin-top: 2px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 18px;
+  display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+.tile { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px;
+  display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.tile .label { color: var(--ink-2); font-size: 13px; }
+.tile .value { font-size: 28px; font-weight: 650; line-height: 1.15; }
+.tile .note { color: var(--ink-2); font-size: 13px; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--ink-2); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.swatch { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.swatch.rect { border-radius: 2px; }
+/* row charts: name | track | reading */
+.rows { display: flex; flex-direction: column; gap: 2px; }
+.row { display: grid; grid-template-columns: minmax(120px, 210px) minmax(0, 1fr) 150px; gap: 12px; align-items: center; min-height: 34px; }
+.row .name { font-size: 14px; }
+.row .reading { font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.track { position: relative; height: 28px; }
+.tick { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--grid); }
+.tick.zero { background: var(--axis); }
+.link { position: absolute; top: 13px; height: 2px; background: var(--axis); }
+.dot { position: absolute; top: 14px; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--surface); }
+.hit { position: absolute; top: 0; width: 28px; height: 28px; margin-left: -14px; border-radius: 50%; cursor: default; }
+.hit:hover, .hit:focus-visible { background: var(--wash); outline: none; }
+.whisker { position: absolute; top: 13px; height: 2px; background: var(--series-1); border-radius: 1px; }
+.axis { display: grid; grid-template-columns: minmax(120px, 210px) minmax(0, 1fr) 150px; gap: 12px; }
+.axis .scale { position: relative; height: 18px; font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.axis .scale span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.bar { position: absolute; top: 8px; height: 12px; }
+.seg { display: flex; gap: 2px; height: 28px; }
+.seg div { border-radius: 4px; min-width: 0; display: flex; align-items: center; padding-left: 8px; font-size: 13px;
+  font-weight: 600; white-space: nowrap; }
+.seg div:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.pair { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 12px; align-items: center; }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th { text-align: left; font-weight: 600; color: var(--ink-2); font-size: 13px; padding: 6px 10px 6px 0; border-bottom: 1px solid var(--axis); white-space: nowrap; }
+td { padding: 7px 10px 7px 0; border-bottom: 1px solid var(--grid); vertical-align: middle; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+td.code { font-family: var(--mono); font-size: 13px; }
+.mini { display: inline-block; height: 8px; border-radius: 0 4px 4px 0; background: var(--series-1); vertical-align: middle; margin-right: 8px; }
+details summary { cursor: pointer; color: var(--ink-2); font-size: 13px; }
+details[open] summary { margin-bottom: 10px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { font: inherit; font-size: 13px; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--axis);
+  background: var(--surface); color: var(--ink); cursor: pointer; }
+.chip[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+.chip:focus-visible, .case:focus-visible { outline: 2px solid var(--series-1); outline-offset: 2px; }
+.explorer { display: grid; grid-template-columns: minmax(200px, 280px) minmax(0, 1fr); gap: 16px; }
+.caselist { display: flex; flex-direction: column; gap: 6px; max-height: 520px; overflow-y: auto; padding: 2px; }
+.case { font: inherit; text-align: left; border: 1px solid var(--border); background: var(--surface); color: var(--ink);
+  border-radius: 8px; padding: 8px 10px; cursor: pointer; display: flex; flex-direction: column; gap: 2px; }
+.case[aria-current="true"] { border-color: var(--series-1); background: var(--wash); }
+.case .top { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--ink-2); }
+.tag { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; }
+.tag i { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
+.detail { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px 16px; }
+.facts div { display: flex; flex-direction: column; }
+.facts .k { font-size: 12px; color: var(--ink-2); }
+.facts .v { font-weight: 600; overflow-wrap: anywhere; }
+.contrib { display: grid; grid-template-columns: minmax(110px, 200px) minmax(0, 1fr) 60px; gap: 10px; align-items: center; min-height: 28px; }
+.contrib .f { font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; }
+.contrib .f small { display: block; color: var(--ink-2); font-family: var(--sans); }
+.ctrack { position: relative; height: 24px; }
+.ctrack .mid { position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--axis); }
+.ctrack .b { position: absolute; top: 6px; height: 12px; }
+ul.plain { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+#tip { position: fixed; z-index: 10; pointer-events: none; background: var(--ink); color: var(--surface); border-radius: 6px;
+  padding: 8px 10px; font-size: 13px; max-width: 280px; display: none; box-shadow: 0 4px 16px rgba(0,0,0,0.25); }
+#tip b { font-size: 15px; }
+#tip .t { opacity: 0.75; }
+footer { color: var(--ink-2); font-size: 13px; }
+@media (max-width: 640px) {
+  .row, .axis { grid-template-columns: minmax(0, 1fr) auto; row-gap: 0; }
+  .row .name { grid-column: 1; } .row .reading { grid-column: 2; grid-row: 1; }
+  .row .track { grid-column: 1 / -1; grid-row: 2; }
+  .axis .scale { grid-column: 1 / -1; } .axis .pad { display: none; }
+  .explorer { grid-template-columns: minmax(0, 1fr); }
+  .caselist { max-height: 220px; }
+  .contrib { grid-template-columns: minmax(0, 1fr) 60px; }
+  .contrib .ctrack { grid-column: 1 / -1; grid-row: 2; }
+  .pair { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<div id="tip" role="status"></div>
+<script>
+const S = __DATA__;
+
+// ---------- helpers (all text goes in through textContent)
+function el(tag, props, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (k === "class") n.className = v;
+    else if (k === "style") n.style.cssText = v;
+    else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else if (v !== null && v !== undefined) n.setAttribute(k, v);
+  }
+  for (const kid of kids.flat()) if (kid !== null && kid !== undefined && kid !== false)
+    n.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  return n;
+}
+const f3 = v => v === null || v === undefined ? "n/a" : v.toFixed(3);
+const signed = v => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(3);
+const pct = (v, d = 1) => v === null || v === undefined ? "n/a" : (100 * v).toFixed(d) + "%";
+const int = v => v === null || v === undefined ? "n/a" : Math.round(v).toLocaleString("en-US");
+const MODELS = ["Logistic regression", "XGBoost", "LightGBM", "Isolation Forest", "LightGBM with graph features", "GraphSAGE"];
+const modelName = k => { const [m, , v] = k.split("|"); return v ? m + " (" + v + ")" : m; };
+
+const tip = document.getElementById("tip");
+function showTip(target, title, lines) {
+  tip.replaceChildren(el("div", { class: "t" }, title), ...lines.map(([value, label]) => el("div", {}, el("b", {}, value), " ", label)));
+  tip.style.display = "block";
+  const r = target.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+  tip.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + "px";
+  tip.style.top = (r.top - h - 8 < 8 ? r.bottom + 8 : r.top - h - 8) + "px";
+}
+function hoverable(node, title, lines) {
+  node.tabIndex = 0;
+  node.setAttribute("aria-label", title + ": " + lines.map(l => l.join(" ")).join("; "));
+  for (const ev of ["pointerenter", "focus"]) node.addEventListener(ev, () => showTip(node, title, lines));
+  for (const ev of ["pointerleave", "blur"]) node.addEventListener(ev, () => { tip.style.display = "none"; });
+  return node;
+}
+function table(head, rows, numeric = []) {
+  return el("div", { class: "scroll" }, el("table", {},
+    el("thead", {}, el("tr", {}, head.map((h, i) => el("th", { class: numeric.includes(i) ? "num" : null }, h)))),
+    el("tbody", {}, rows.map(r => el("tr", {}, r.map((c, i) => el("td", { class: numeric.includes(i) ? "num" : null }, c)))))));
+}
+function niceTicks(lo, hi, n = 5) {
+  const raw = (hi - lo) / n, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const step = [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => s >= raw);
+  const a = Math.floor(lo / step) * step, b = Math.ceil(hi / step) * step, t = [];
+  for (let v = a; v <= b + step / 2; v += step) t.push(Math.round(v / step) * step);
+  return { lo: a, hi: b, ticks: t, step };
+}
+function tickLabel(v, step) {
+  let d = 0;
+  while (d < 4 && Math.abs(step * Math.pow(10, d) - Math.round(step * Math.pow(10, d))) > 1e-9) d++;
+  return v.toFixed(d).replace("-", "−");
+}
+function card(title, lead, ...body) {
+  return el("section", { class: "card" }, el("h2", {}, title), lead ? el("p", { class: "muted" }, lead) : null, ...body);
+}
+
+// ---------- data picks
+const res = S.results || [];
+const STAGE = S.final_evaluation ? "test" : "validation";
+const pick = (model, protocol, stage = STAGE) => {
+  const rows = res.filter(r => r.stage === stage && r.model === model && r.protocol === protocol);
+  return rows.find(r => r.variant === "with devices") || rows[0];
+};
+const best = protocol => res.filter(r => r.stage === STAGE && r.protocol === protocol).sort((a, b) => b.pr_auc - a.pr_auc)[0];
+const e = S.eda, app = document.getElementById("app");
+const periodWord = STAGE === "test" ? "test period" : "validation period";
+
+// ---------- header
+(function header() {
+  const scope = e.synthetic ? "Synthetic demo data. These scores check that the pipeline works. They are not fraud-detection results."
+    : e.sample_frac < 1 ? "Sample run on " + pct(e.sample_frac, 0) + " of cards (" + int(e.rows_used) + " of " + int(e.transaction_rows) + " transactions). Not the final full-data result."
+    : null;
+  const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  icon.setAttribute("width", "18"); icon.setAttribute("height", "18"); icon.setAttribute("viewBox", "0 0 20 20"); icon.setAttribute("aria-hidden", "true");
+  icon.innerHTML = '<path d="M10 2 1 18h18L10 2z" fill="var(--warn-mark)"/><rect x="9" y="8" width="2" height="5" fill="#0b0b0b"/><rect x="9" y="14.3" width="2" height="2" fill="#0b0b0b"/>';
+  app.append(el("header", {},
+    el("h1", {}, "Do graph methods still help once label leakage is controlled?"),
+    el("p", { class: "muted" }, "IEEE-CIS fraud detection, scored on a time-based split under two protocols. Standard allows user-level and label-based features. Controlled removes them, so a model cannot score well by learning how the labels were assigned."),
+    scope ? el("div", { class: "notice" }, icon, el("span", {}, scope)) : null,
+    el("p", { class: "muted small" }, "Run of " + S.generated + " · " + int(e.joined_rows) + " transactions · " + S.config.gap_days + "-day label gap · preset " + S.preset + " · " + S.runtime_minutes + " min")));
+})();
+
+// ---------- headline tiles
+(function tiles() {
+  const bs = best("standard"), bc = best("controlled");
+  const gain = ((S.statistics || {}).paired_differences || []).find(p => p.a.startsWith("LightGBM with graph features|controlled"));
+  const t = (label, value, note) => el("div", { class: "tile" }, el("div", { class: "label" }, label), el("div", { class: "value" }, value), el("div", { class: "note" }, note));
+  const tiles = [
+    t("Fraud rate", pct(e.fraud_rate, 2), int(e.fraud_transactions) + " of " + int(e.joined_rows) + " transactions"),
+    bs ? t("Best PR AUC, standard", f3(bs.pr_auc), bs.model + ", " + periodWord) : null,
+    bc ? t("Best PR AUC, controlled", f3(bc.pr_auc), bc.model + ", " + periodWord) : null,
+    gain ? t("Graph features under control", signed(gain.pr_auc_difference),
+      "PR AUC vs LightGBM, 95% interval " + signed(gain.ci[0]) + " to " + signed(gain.ci[1])) : null,
+  ];
+  app.append(el("div", { class: "tiles" }, tiles));
+})();
+
+// ---------- leakage drop (dumbbell)
+(function leakage() {
+  const rows = MODELS.map(m => ({ m, a: pick(m, "standard"), b: pick(m, "controlled") })).filter(r => r.a && r.b);
+  if (!rows.length) return;
+  const sc = niceTicks(0, Math.max(...rows.flatMap(r => [r.a.pr_auc, r.b.pr_auc])), 4);
+  const x = v => 100 * (v - sc.lo) / (sc.hi - sc.lo);
+  const ci = r => r.pr_auc_ci_low !== undefined ? [[f3(r.pr_auc_ci_low) + " to " + f3(r.pr_auc_ci_high), "95% interval"]] : [];
+  const body = rows.map(r => {
+    const lo = Math.min(r.a.pr_auc, r.b.pr_auc), hi = Math.max(r.a.pr_auc, r.b.pr_auc);
+    const dot = (row, color, word) => [
+      el("div", { class: "dot", style: "left:" + x(row.pr_auc) + "%;background:var(" + color + ")" }),
+      hoverable(el("div", { class: "hit", style: "left:" + x(row.pr_auc) + "%" }), r.m + ", " + word, [[f3(row.pr_auc), "PR AUC"], ...ci(row), [f3(row.roc_auc), "ROC AUC"]])];
+    const drop = (r.a.pr_auc - r.b.pr_auc) / r.a.pr_auc;
+    return el("div", { class: "row" }, el("div", { class: "name" }, r.m),
+      el("div", { class: "track" }, sc.ticks.map(t => el("div", { class: "tick" + (t === 0 ? " zero" : ""), style: "left:" + x(t) + "%" })),
+        el("div", { class: "link", style: "left:" + x(lo) + "%;width:" + (x(hi) - x(lo)) + "%" }),
+        dot(r.b, "--controlled", "controlled"), dot(r.a, "--standard", "standard")),
+      el("div", { class: "reading" }, f3(r.a.pr_auc) + " → " + f3(r.b.pr_auc), el("span", { class: "muted" }, " (" + (drop >= 0 ? "−" : "+") + Math.abs(100 * drop).toFixed(0) + "%)")));
+  });
+  const axis = el("div", { class: "axis" }, el("div", { class: "pad" }), el("div", { class: "scale" }, sc.ticks.map(t => el("span", { style: "left:" + x(t) + "%" }, tickLabel(t, sc.step)))), el("div", { class: "pad" }));
+  const detail = el("details", {}, el("summary", {}, "Table view: every model, both periods"),
+    table(["Period", "Model", "Protocol", "Variant", "PR AUC", "95% interval", "ROC AUC", "Recall at 1% FPR", "Fraud amount caught"],
+      res.map(r => [r.stage, r.model, r.protocol, r.variant || "–", f3(r.pr_auc),
+        r.pr_auc_ci_low !== undefined ? f3(r.pr_auc_ci_low) + " to " + f3(r.pr_auc_ci_high) : "–", f3(r.roc_auc), pct(r.recall_at_1pct_fpr), pct(r.fraud_amount_caught_at_1pct_fpr)]), [4, 5, 6, 7, 8]));
+  app.append(card("How much of each model's score depends on leakage",
+    "PR AUC on the " + periodWord + " under each protocol. The gap between the two dots is what the model loses when user-level and label-based information is removed. Graph models use device nodes.",
+    el("div", { class: "legend" }, el("span", {}, el("i", { class: "swatch", style: "background:var(--standard)" }), "Standard protocol"), el("span", {}, el("i", { class: "swatch", style: "background:var(--controlled)" }), "Leakage-controlled protocol")),
+    el("div", { class: "rows" }, body, axis), detail));
+})();
+
+// ---------- graph gain (dot and interval about zero)
+(function gain() {
+  const pairs = (S.statistics || {}).paired_differences || [];
+  if (!pairs.length) return;
+  const sc = niceTicks(Math.min(0, ...pairs.map(p => p.ci[0])), Math.max(0, ...pairs.map(p => p.ci[1])), 5);
+  const x = v => 100 * (v - sc.lo) / (sc.hi - sc.lo);
+  const body = pairs.map(p => {
+    const protocol = p.a.split("|")[1], name = p.a.split("|")[0] + ", " + protocol;
+    return el("div", { class: "row" }, el("div", { class: "name" }, name),
+      el("div", { class: "track" }, sc.ticks.map(t => el("div", { class: "tick" + (Math.abs(t) < 1e-9 ? " zero" : ""), style: "left:" + x(t) + "%" })),
+        el("div", { class: "whisker", style: "left:" + x(p.ci[0]) + "%;width:" + (x(p.ci[1]) - x(p.ci[0])) + "%" }),
+        el("div", { class: "dot", style: "left:" + x(p.pr_auc_difference) + "%;background:var(--series-1)" }),
+        hoverable(el("div", { class: "hit", style: "left:" + x(p.pr_auc_difference) + "%" }), name + " minus LightGBM",
+          [[signed(p.pr_auc_difference), "PR AUC difference"], [signed(p.ci[0]) + " to " + signed(p.ci[1]), "95% interval"], [pct(p.share_of_resamples_where_a_wins, 0), "of resamples favor the graph model"]])),
+      el("div", { class: "reading" }, signed(p.pr_auc_difference)));
+  });
+  const axis = el("div", { class: "axis" }, el("div", { class: "pad" }), el("div", { class: "scale" }, sc.ticks.map(t => el("span", { style: "left:" + x(t) + "%" }, tickLabel(t, sc.step)))), el("div", { class: "pad" }));
+  const mc = (S.statistics.mcnemar || []);
+  app.append(card("Do graph methods add to a tuned LightGBM?",
+    "Test PR AUC of each graph model minus LightGBM under the same protocol, with a 95% paired bootstrap interval (" + S.statistics.n_boot + " resamples). An interval that excludes zero is unlikely to be chance.",
+    el("div", { class: "rows" }, body, axis),
+    el("details", {}, el("summary", {}, "Table view, and McNemar's test on the two best models per protocol"),
+      table(["Comparison", "Protocol", "Difference", "95% interval", "Resamples favoring the graph model"],
+        pairs.map(p => [modelName(p.a) + " minus " + modelName(p.b), p.a.split("|")[1], signed(p.pr_auc_difference), signed(p.ci[0]) + " to " + signed(p.ci[1]), pct(p.share_of_resamples_where_a_wins, 0)]), [2, 3, 4]),
+      mc.length ? table(["Protocol", "Model A", "Model B", "Only A correct", "Only B correct", "p-value"],
+        mc.map(t => [t.protocol, modelName(t.a), modelName(t.b), int(t.only_a_correct), int(t.only_b_correct), t.p_value.toFixed(4)]), [3, 4, 5]) : null)));
+})();
+
+// ---------- SHAP
+(function shap() {
+  if (!S.shap) return;
+  const groups = Object.keys(S.shap.standard.group_share);
+  const bar = protocol => el("div", { class: "pair" }, el("div", { class: "name small" }, protocol === "standard" ? "Standard" : "Controlled"),
+    el("div", { class: "seg", role: "img", "aria-label": protocol + " protocol: " + groups.map(g => g + " " + pct(S.shap[protocol].group_share[g], 0)).join(", ") },
+      groups.map((g, i) => {
+        const share = S.shap[protocol].group_share[g];
+        if (share <= 0.0005) return null;
+        const d = el("div", { style: "flex:" + share + " 1 0;background:var(--series-" + (i + 1) + ");color:var(--on-" + (i + 1) + ")" }, share >= 0.12 ? pct(share, 0) : "");
+        if (share < 0.12) d.style.paddingLeft = "0";
+        return hoverable(d, g + ", " + protocol, [[pct(share), "of mean absolute SHAP"]]);
+      })));
+  const top = protocol => {
+    const rows = S.shap[protocol].top.slice(0, 10), mx = rows[0].mean_abs_shap;
+    return el("div", {}, el("h3", {}, (protocol === "standard" ? "Standard" : "Controlled") + ": " + modelName(S.shap[protocol].model)),
+      table(["Feature", "", "Mean |SHAP|"], rows.map(r => [el("span", { style: "font-family:var(--mono);font-size:13px" }, r.feature),
+        el("i", { class: "mini", style: "width:" + Math.max(2, 90 * r.mean_abs_shap / mx) + "px" }), r.mean_abs_shap.toFixed(3)]), [2]));
+  };
+  app.append(card("What the models rely on",
+    "Share of SHAP attribution by feature group for the best tree model under each protocol. Label history and user-key history are the channels through which propagated labels can leak.",
+    el("div", { class: "legend" }, groups.map((g, i) => el("span", {}, el("i", { class: "swatch rect", style: "background:var(--series-" + (i + 1) + ")" }), g))),
+    bar("standard"), bar("controlled"),
+    el("details", {}, el("summary", {}, "Table view: group shares"), table(["Feature group", "Standard", "Controlled"], groups.map(g => [g, pct(S.shap.standard.group_share[g]), pct(S.shap.controlled.group_share[g])]), [1, 2])),
+    el("div", { class: "cols" }, top("standard"), top("controlled"))));
+})();
+
+// ---------- rules and clusters
+(function rules() {
+  const r = S.rules, c = S.clusters;
+  if (!r || !r.top || !r.top.length) return;
+  const mx = Math.max(...r.top.map(x => x.lift));
+  const cmp = S.rules_vs_shap;
+  app.append(card("Fraud patterns found by rule mining",
+    r.rules_kept + " class association rules kept (FP-Growth, fraud as the consequent, base fraud rate " + pct(r.base_fraud_rate, 2) + "). Lift is how many times the base rate a matching transaction's fraud rate is. HDBSCAN found " + c.clusters + " fraud cluster" + (c.clusters === 1 ? "" : "s") + ", leaving " + pct(c.noise_share, 0) + " of " + int(c.fraud_cases_clustered) + " fraud cases unclustered.",
+    table(["Rule", "Covers of all fraud", "Fraud rate when matched", "Lift", ""],
+      r.top.slice(0, 10).map(x => [x.antecedent, pct(x.fraud_coverage), pct(x.confidence), x.lift.toFixed(1) + "×", el("i", { class: "mini", style: "width:" + Math.max(2, 90 * x.lift / mx) + "px" })]), [1, 2, 3]),
+    cmp ? el("details", {}, el("summary", {}, "Do the rules and SHAP agree? Rule attributes against SHAP ranks"),
+      table(["Attribute", "Top rules using it", "Best SHAP rank, standard", "Best SHAP rank, controlled"],
+        cmp.map(x => [x.attribute, x.rules_using_it + " of " + x.rules_considered, x.best_shap_rank_standard || "not a feature", x.best_shap_rank_controlled || "not a feature"]), [1, 2, 3])) : null));
+})();
+
+// ---------- case explorer
+(function cases() {
+  const all = S.cases || [];
+  if (!all.length) return;
+  const kinds = ["Caught fraud", "False alarm", "Missed fraud"];
+  const color = { "Caught fraud": "var(--good)", "False alarm": "var(--warn-mark)", "Missed fraud": "var(--critical)" };
+  let filter = "All", current = all[0];
+  const list = el("div", { class: "caselist" }), detail = el("div", { class: "detail" });
+  const chips = el("div", { class: "chips", role: "group", "aria-label": "Filter cases" });
+  const fieldNames = { TransactionAmt: "Amount", ProductCD: "Product", card4: "Card network", card6: "Card type", P_emaildomain: "Email domain", DeviceType: "Device type" };
+  function drawDetail() {
+    const c = current, mx = Math.max(...c.contributions.map(x => Math.abs(x.shap)));
+    detail.replaceChildren(
+      el("div", { class: "tag" }, el("i", { style: "background:" + color[c.kind] }), c.kind + " · transaction " + c.transaction_id),
+      el("div", { class: "facts" },
+        el("div", {}, el("span", { class: "k" }, "Model score"), el("span", { class: "v" }, c.score.toFixed(3) + " (top " + Math.max(0.1, 100 * (1 - c.score_percentile)).toFixed(1) + "% of " + periodWord + ")")),
+        el("div", {}, el("span", { class: "k" }, "True label"), el("span", { class: "v" }, c.is_fraud ? "Fraud" : "Legitimate")),
+        el("div", {}, el("span", { class: "k" }, "When"), el("span", { class: "v" }, "day " + c.day + ", hour " + c.hour)),
+        Object.entries(c.fields).map(([k, v]) => el("div", {}, el("span", { class: "k" }, fieldNames[k] || k), el("span", { class: "v" }, v === null ? "missing" : String(v))))),
+      el("h3", {}, "Why the model scored it this way (strongest SHAP contributions)"),
+      el("div", { class: "legend" }, el("span", {}, el("i", { class: "swatch rect", style: "background:var(--toward)" }), "Pushes toward fraud"), el("span", {}, el("i", { class: "swatch rect", style: "background:var(--away)" }), "Pushes toward legitimate")),
+      el("div", {}, c.contributions.map(x => {
+        const w = 50 * Math.abs(x.shap) / mx, pos = x.shap >= 0;
+        const b = el("div", { class: "b", style: (pos ? "left:50%;border-radius:0 4px 4px 0;background:var(--toward);" : "right:50%;border-radius:4px 0 0 4px;background:var(--away);") + "width:" + w + "%" });
+        return el("div", { class: "contrib" }, el("div", { class: "f" }, x.feature, el("small", {}, x.value === null ? "value missing" : "value " + (+x.value.toFixed(3)))),
+          el("div", { class: "ctrack" }, el("div", { class: "mid" }), hoverable(b, x.feature, [[signed(x.shap), "log-odds contribution"]])),
+          el("div", { class: "reading small", style: "text-align:right;font-variant-numeric:tabular-nums" }, signed(x.shap)));
+      })),
+      el("h3", {}, "Mined rules this transaction matches"),
+      c.matched_rules.length ? el("ul", { class: "plain" }, c.matched_rules.map(m => el("li", {}, m.rule + " · lift " + m.lift.toFixed(1) + "×, fraud rate " + pct(m.confidence, 0))))
+        : el("p", { class: "muted" }, "None of the kept rules match."),
+      Object.keys(c.context).length ? el("h3", {}, "History known at the time") : null,
+      el("div", { class: "facts" }, Object.entries(c.context).map(([k, v]) => el("div", {}, el("span", { class: "k" }, k), el("span", { class: "v" }, int(v))))));
+  }
+  function drawList() {
+    const shown = all.filter(c => filter === "All" || c.kind === filter);
+    if (!shown.includes(current)) current = shown[0];
+    list.replaceChildren(...shown.map(c => el("button", { class: "case", type: "button", "aria-current": c === current ? "true" : null, onclick: () => { current = c; drawList(); } },
+      el("span", { class: "top" }, el("span", { class: "tag" }, el("i", { style: "background:" + color[c.kind] }), c.kind), el("span", {}, "score " + c.score.toFixed(2))),
+      el("span", {}, "$" + (c.fields.TransactionAmt ?? "?") + " · product " + (c.fields.ProductCD ?? "?")))));
+    chips.replaceChildren(...["All", ...kinds].map(k => el("button", { class: "chip", type: "button", "aria-pressed": String(filter === k), onclick: () => { filter = k; drawList(); } },
+      k + " (" + (k === "All" ? all.length : all.filter(c => c.kind === k).length) + ")")));
+    drawDetail();
+  }
+  drawList();
+  app.append(card("Case explorer",
+    "Example " + periodWord + " transactions scored by the best standard-protocol tree model, at the threshold that flags 1% of legitimate transactions.",
+    chips, el("div", { class: "explorer" }, list, detail)));
+})();
+
+// ---------- errors by segment
+(function errors() {
+  if (!S.errors) return;
+  const er = S.errors.controlled, o = er.overall;
+  const labels = { ProductCD: "Product", DeviceType: "Device type", card6: "Card type" };
+  const meter = (v, max) => el("span", {}, el("i", { class: "mini", style: "width:" + Math.max(2, 60 * (v || 0) / max) + "px" }), pct(v));
+  const maxF = Math.max(...er.segments.map(s => s.false_positive_rate || 0), 0.0001);
+  app.append(card("Where the leakage-controlled model errs",
+    modelName(er.model) + " at a 1% false positive rate: " + int(o.caught_fraud) + " fraud caught, " + int(o.missed_fraud) + " missed, " + int(o.false_alarms) + " false alarms. One global threshold is used, so a segment's false positive rate above 1% means legitimate customers there are flagged more often.",
+    table(["Attribute", "Segment", "Transactions", "Fraud", "Recall", "False positive rate"],
+      er.segments.map(s => [labels[s.attribute] || s.attribute, s.segment, int(s.transactions), int(s.fraud), s.recall === null ? "n/a" : meter(s.recall, 1), meter(s.false_positive_rate, maxF)]), [2, 3])));
+})();
+
+// ---------- robustness
+(function robustness() {
+  const parts = [];
+  if (S.gap_sensitivity && S.gap_sensitivity.length) {
+    const g0 = S.config.gap_days, g1 = S.config.sensitivity_gap_days;
+    parts.push(el("h3", {}, "Label gap: " + g0 + " versus " + g1 + " days (test PR AUC)"),
+      table(["Model", "Protocol", "Gap " + g0 + " days", "Gap " + g1 + " days", "Change"],
+        S.gap_sensitivity.map(r => [r.model, r.protocol, f3(r["pr_auc_gap_" + g0]), f3(r["pr_auc_gap_" + g1]), signed(r["pr_auc_gap_" + g1] - r["pr_auc_gap_" + g0])]), [2, 3, 4]));
+  }
+  if (S.imbalance_experiment && S.imbalance_experiment.length)
+    parts.push(el("h3", {}, "Imbalance handling on LightGBM (standard protocol, validation period)"),
+      table(["Method", "PR AUC", "ROC AUC", "Brier score"], S.imbalance_experiment.map(r => [r.method, f3(r.pr_auc), f3(r.roc_auc), r.brier.toFixed(4)]), [1, 2, 3]));
+  if (parts.length) app.append(card("Robustness checks", "The chargeback delay is an assumption, so the tree models are refit with a longer gap. The imbalance experiment compares three ways of handling the rare fraud class.", ...parts));
+})();
+
+// ---------- data and pipeline facts
+(function facts() {
+  const a = S.leakage_audit.user_key, p = S.preprocessing;
+  const split = Object.entries(S.split["validation stage"] || {}).filter(([k]) => ["train", "validation", "test"].includes(k));
+  app.append(card("Data, split and graph",
+    "Fraud labels cluster by user: after a fraudulent transaction, the next transaction on the same user key is fraud " + pct(a.p_fraud_given_previous_fraud, 0) + " of the time, against " + pct(a.p_fraud_given_previous_legit, 1) + " after a legitimate one. That clustering is the leakage this project controls for.",
+    el("div", { class: "cols" },
+      el("div", {}, el("h3", {}, "Time-based split"), table(["Period", "Transactions", "Fraud rate", "Days"], split.map(([k, v]) => [k, int(v.rows), pct(v.fraud_rate, 2), v.days.toFixed(0)]), [1, 2, 3])),
+      el("div", {}, el("h3", {}, "Bipartite graph"), table(["Variant", "Nodes", "Edges"], Object.entries(S.graph).map(([k, v]) => [k, int(v.nodes), int(v.edges)]), [1, 2]))),
+    el("p", { class: "muted small" }, int(p.user_keys) + " user keys · " + p.dropped_sparse + " sparse columns dropped · V columns reduced from " + p.v_columns_before + " to " + p.v_columns_after + " · identity data for " + pct(e.identity_coverage, 0) + " of transactions · peak memory " + (S.peak_memory_gb ?? "n/a") + " GB")));
+  app.append(el("footer", {}, "Generated by run_all.py. Every number on this page is read from results/summary.json of the same run."));
+})();
+</script>
+</body>
+</html>
